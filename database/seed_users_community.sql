@@ -10,7 +10,7 @@ BEGIN TRY
     -- 100 tài khoản mẫu.
     DECLARE @SeedUsers TABLE (
         n INT PRIMARY KEY,
-        email VARCHAR(254) NOT NULL,
+        email VARCHAR(254) COLLATE Latin1_General_100_CI_AS NOT NULL,
         full_name NVARCHAR(120) NOT NULL
     );
 

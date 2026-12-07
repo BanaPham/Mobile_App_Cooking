@@ -6,7 +6,7 @@
 | --- | --- |
 | `frontend/` | Kotlin, XML, Material Design, Navigation Component, RecyclerView, Retrofit và Glide |
 | `backend/` | Java 21, Spring Boot, REST API, Spring Data JPA, Spring JDBC, JWT và SMTP |
-| `database/` | Script khởi tạo 18 bảng trên SQL Server và script nạp dữ liệu mẫu |
+| `database/` | Script khởi tạo 17 bảng trên SQL Server và bộ dữ liệu món ăn mẫu |
 
 ## 1. Chuẩn bị
 
@@ -38,9 +38,10 @@ Spring Boot kết nối qua **TCP**. Nếu dùng `SQLEXPRESS`, kiểm tra cổng
 
 ### Thứ tự chạy script
 
-1. [cooking_app_schema.sql](database/cooking_app_schema.sql) tạo database và 18 bảng. Chạy cả file khi khởi tạo lần đầu.
-2. [cooking_app_seed.sql](database/cooking_app_seed.sql) thêm 7 danh mục, 8 món và dữ liệu mẫu. Có thể chạy lại file seed.
-3. Chạy truy vấn dưới đây để kiểm tra dữ liệu.
+1. Khi tạo database mới, chạy [cooking_app_schema.sql](database/cooking_app_schema.sql) để tạo 17 bảng. Nếu đang dùng database cũ có bảng `Recipe_Nutrition`, chạy [migrate_recipe_calories.sql](database/migrate_recipe_calories.sql) để chuyển giá trị calorie sang cột `Recipes.calories`.
+2. Chạy [seed_users_community.sql](database/seed_users_community.sql) để tạo tài khoản và dữ liệu cộng đồng mẫu.
+3. [Nạp món ăn từ review_filled.csv](database/README.md#2-nạp-dữ-liệu-món-ăn). Với database demo, dùng cờ `--publish-test` khi nạp lần đầu để các món xuất hiện trên ứng dụng.
+4. Chạy truy vấn dưới đây để kiểm tra dữ liệu.
 
    ```sql
    USE CookingAppDB;
@@ -48,8 +49,6 @@ Spring Boot kết nối qua **TCP**. Nếu dùng `SQLEXPRESS`, kiểm tra cổng
    SELECT COUNT(*) AS public_recipes
    FROM dbo.Recipes WHERE visibility = 'PUBLIC' AND status = 'PUBLISHED';
    ```
-
-Nếu cần giữ một `CookingAppDB` đã dùng schema cũ, có thể đổi tên database trong **cả hai script**, ví dụ thành `CookingAppDev`, để tạo database thử nghiệm riêng. Dùng cùng tên mới trong `DB_URL`.
 
 ## 3. Chạy backend Spring Boot
 
@@ -230,7 +229,7 @@ Ví dụ trên giả định có một thiết bị đang kết nối. `installD
 | `backend/` với JDK 21 | `./mvnw test` | `.\mvnw.cmd test` |
 | `frontend/` với JDK 17 | `./gradlew :app:assembleDebug :app:lintDebug` | `.\gradlew.bat :app:assembleDebug :app:lintDebug` |
 
-APK debug nằm ở `frontend/app/build/outputs/apk/debug/app-debug.apk`. Ảnh đại diện và ảnh bài viết do người dùng tải lên là JPEG/PNG và được lưu tại `backend/uploads/` khi chạy backend từ thư mục trên. Có thể cấu hình thư mục khác bằng `UPLOAD_DIR`. Ảnh món mẫu đi kèm app Android.
+APK debug nằm ở `frontend/app/build/outputs/apk/debug/app-debug.apk`. Ảnh đại diện và ảnh bài viết do người dùng tải lên là JPEG/PNG và được lưu tại `backend/uploads/` khi chạy backend từ thư mục trên. Có thể cấu hình thư mục khác bằng `UPLOAD_DIR`. Các món nhập từ CSV dùng đường dẫn ảnh trong dữ liệu nguồn.
 
 ### Ảnh dữ liệu mẫu
 

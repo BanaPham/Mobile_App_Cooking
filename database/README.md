@@ -7,6 +7,7 @@ Hướng dẫn này dùng SQL Server, SSMS và PowerShell. Các lệnh PowerShel
 | File | Mục đích |
 |---|---|
 | `cooking_app_schema.sql` | Tạo database và các bảng khi cài đặt trên máy mới. |
+| `migrate_recipe_calories.sql` | Bổ sung `Recipes.calories` và chép calorie từ `Recipe_Nutrition` khi nâng cấp database cũ. |
 | `seed_users_community.sql` | Tạo tài khoản mẫu và dữ liệu cộng đồng. Chạy trước khi nhập món trên database mới để có tài khoản đứng tên công thức. |
 | `review_filled.csv` | Dữ liệu món ăn đầu vào. Giữ bản CSV mới nhất đã chỉnh. |
 | `import_recipes_sqlserver.py` | Đọc CSV và nạp dữ liệu vào sáu bảng món ăn. |
@@ -15,7 +16,9 @@ Có thể lưu đoạn SQL điền ảnh ở cuối hướng dẫn thành `fill_
 
 ## 1. Chuẩn bị database
 
-**Nếu `CookingAppDB` đã có bảng và đã chạy seed người dùng**, chuyển sang bước 2.
+Nếu `CookingAppDB` đang dùng schema cũ có bảng `Recipe_Nutrition`, chạy `migrate_recipe_calories.sql` trước khi cập nhật backend. Script giữ lại bảng cũ và các giá trị đã có trong `Recipes.calories`. Sau đó chạy `seed_users_community.sql` nếu chưa có tài khoản mẫu từ script này.
+
+Nếu `CookingAppDB` đã dùng schema mới và đã chạy seed người dùng, chuyển sang bước 2.
 
 Nếu dựng trên máy mới, mở SSMS và chạy lần lượt:
 

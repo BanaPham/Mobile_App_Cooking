@@ -21,10 +21,18 @@ import com.cooking.app.models.*
 import com.cooking.app.utils.CookingAlarm
 import com.cooking.app.viewmodels.ScreenState
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import java.math.BigDecimal
+import java.math.RoundingMode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.ceil
+
+private fun ingredientAmount(quantity: Double, servings: Int, originalServings: Int): BigDecimal =
+    BigDecimal.valueOf(quantity)
+        .multiply(BigDecimal.valueOf(servings.toLong()))
+        .divide(BigDecimal.valueOf(originalServings.coerceAtLeast(1).toLong()), 2, RoundingMode.HALF_UP)
+        .max(BigDecimal("0.01"))
 
 class RecipeFragment : PageFragment() {
     private val state by viewModels<ScreenState>()
@@ -62,7 +70,7 @@ class RecipeFragment : PageFragment() {
             servingText.text = "  ${state.servings} người  "
             ingredientList.removeAllViews()
             recipe.ingredients.forEach { ingredient ->
-                val amount = (ingredient.quantity * state.servings / recipe.servings.coerceAtLeast(1)).coerceAtLeast(0.01)
+                val amount = ingredientAmount(ingredient.quantity, state.servings, recipe.servings)
                 ingredientList.add(CheckBox(requireContext()).apply {
                     text = listOf("${num(amount)} ${ingredient.unit} ${ingredient.name}", ingredient.note)
                         .filterNotNull().joinToString(" · ")
@@ -201,7 +209,7 @@ class CookFragment : PageFragment() {
             list.visibility = if (list.visibility == View.VISIBLE) View.GONE else View.VISIBLE
         }, 8)
         ingredients.forEach { ingredient ->
-            val amount = (ingredient.quantity * servings / originalServings).coerceAtLeast(0.01)
+            val amount = ingredientAmount(ingredient.quantity, servings, originalServings)
             list.add(CheckBox(requireContext()).apply {
                 text = "${num(amount)} ${ingredient.unit} ${ingredient.name}"
                 isChecked = ingredient.ingredientId in checked

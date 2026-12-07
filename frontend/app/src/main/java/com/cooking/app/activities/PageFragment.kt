@@ -181,6 +181,7 @@ abstract class PageFragment : Fragment(R.layout.screen_page) {
         if (type == PASSWORD) {
             edit.transformationMethod = PasswordTransformationMethod.getInstance()
             wrapper.endIconMode = TextInputLayout.END_ICON_PASSWORD_TOGGLE
+            wrapper.setEndIconContentDescription(R.string.toggle_password_visibility)
         }
         if (limit != null) edit.filters = arrayOf(android.text.InputFilter.LengthFilter(limit))
         parent.add(wrapper, 10)
@@ -231,7 +232,7 @@ abstract class PageFragment : Fragment(R.layout.screen_page) {
 }
 
 internal fun TextView.value() = text.toString()
-internal fun num(value: Double): String = DecimalFormat("0.##", DecimalFormatSymbols(Locale.forLanguageTag("vi-VN"))).format(value)
+internal fun num(value: Number): String = DecimalFormat("0.##", DecimalFormatSymbols(Locale.forLanguageTag("vi-VN"))).format(value)
 internal fun loadPhoto(target: ImageView, url: String?) {
     val model = when {
         url.isNullOrBlank() -> null

@@ -59,7 +59,7 @@ public class RecipeService {
             for (String word : keyword.split("\\s+")) {
                 String match = "%" + word.replace("!", "!!").replace("%", "!%").replace("_", "!_")
                     .replace("[", "![") + "%";
-                sql.append("""
+                sql.append(' ').append("""
                     AND (r.title COLLATE Latin1_General_100_CI_AI LIKE ? ESCAPE '!' OR EXISTS (
                         SELECT 1 FROM Recipe_Ingredients ri JOIN Ingredients i ON i.ingredient_id=ri.ingredient_id
                         WHERE ri.recipe_id=r.recipe_id AND i.name COLLATE Latin1_General_100_CI_AI LIKE ? ESCAPE '!'))

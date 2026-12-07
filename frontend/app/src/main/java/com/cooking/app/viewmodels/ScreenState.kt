@@ -8,6 +8,9 @@ class ScreenState(private val saved: SavedStateHandle) : ViewModel() {
     var query: String
         get() = saved["query"] ?: ""
         set(value) { saved["query"] = value }
+    var sort: String
+        get() = saved["sort"] ?: "new"
+        set(value) { saved["sort"] = value }
     var filters: Filters
         get() = Filters(saved["category"], saved["difficulty"], saved["min"], saved["max"])
         set(value) {

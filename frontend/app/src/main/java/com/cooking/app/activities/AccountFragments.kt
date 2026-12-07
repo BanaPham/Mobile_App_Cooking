@@ -71,9 +71,10 @@ class RegisterFragment : AccountFragment() {
         brand()
         title("Đăng ký", size = 26)
         empty("Tạo tài khoản để lưu công thức và khám phá món ngon mỗi ngày.")
-        val name = field(body, "Họ và tên", limit = 120)
-        val email = field(body, "Email", type = EMAIL, limit = 254)
+        val name = field(body, "Họ và tên", limit = 120).also { it.id = R.id.registration_name }
+        val email = field(body, "Email", type = EMAIL, limit = 254).also { it.id = R.id.registration_email }
         val phone = field(body, "Số điện thoại", type = InputType.TYPE_CLASS_PHONE)
+            .also { it.id = R.id.registration_phone }
         val password = field(body, "Mật khẩu", type = PASSWORD)
         val confirm = field(body, "Xác nhận mật khẩu", type = PASSWORD)
         val error = lineError()

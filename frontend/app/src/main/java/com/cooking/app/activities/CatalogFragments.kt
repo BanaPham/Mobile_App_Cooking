@@ -25,8 +25,10 @@ import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import java.io.IOException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import retrofit2.HttpException
 
 abstract class CatalogFragment : PageFragment() {
     protected val state by viewModels<ScreenState>()
@@ -184,7 +186,6 @@ class SearchFragment : CatalogFragment() {
     private var ingredientNames: List<String>? = null
     private var loadJob: Job? = null
     private var page = 0
-    private var sort = "new"
     private val current = mutableListOf<Recipe>()
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -211,9 +212,9 @@ class SearchFragment : CatalogFragment() {
         suggestions = ChipGroup(requireContext())
         body.add(suggestions)
         val sortRow = row()
-        sortRow.weighted(link("Mới nhất") { sort = "new"; request() })
-        sortRow.weighted(link("Nấu nhanh") { sort = "fast"; request() }, 5)
-        sortRow.weighted(link("Đánh giá cao") { sort = "popular"; request() }, 5)
+        sortRow.weighted(link("Mới nhất") { state.sort = "new"; request() })
+        sortRow.weighted(link("Nấu nhanh") { state.sort = "fast"; request() }, 5)
+        sortRow.weighted(link("Đánh giá cao") { state.sort = "popular"; request() }, 5)
         body.add(sortRow, 8)
         results = column()
         body.add(results)
@@ -253,13 +254,35 @@ class SearchFragment : CatalogFragment() {
             val query = state.query.trim()
             val target = if (append) page + 1 else 0
             if (categories.isEmpty()) categories = api.categories()
-            val found = repo.recipes(query = query, filters = state.filters, sort = sort, page = target)
+            val found = repo.recipes(query = query, filters = state.filters, sort = state.sort, page = target)
             if (!append) current.clear()
             page = target
             current.addAll(found)
             suggestions.removeAllViews()
+            results.removeAllViews()
+            val active = state.filters
+            if (active != Filters()) {
+                val caption = listOfNotNull(categories.find { it.id == active.category }?.name, active.difficulty,
+                    active.min?.let { "Từ $it phút" }, active.max?.let { "Đến $it phút" }).joinToString("  ·  ")
+                results.add(link(if (caption.isBlank()) "Đang lọc · Xóa bộ lọc" else "$caption · Xóa lọc") {
+                    state.filters = Filters()
+                    request()
+                })
+            }
+            if (current.isEmpty()) empty("Không tìm thấy món phù hợp.", results)
+            else recipes(results, current.toList(), "list", "catalog") { request() }
+            if (found.size == 24) results.add(link("Xem thêm") { request(append = true) })
+
             if (query.isNotBlank() && !append) {
-                if (ingredientNames == null) ingredientNames = api.ingredients().map { it.name }
+                if (ingredientNames == null) {
+                    ingredientNames = try {
+                        api.ingredients().map { it.name }
+                    } catch (_: IOException) {
+                        null
+                    } catch (_: HttpException) {
+                        null
+                    }
+                }
                 val prefix = fold(query)
                 val ingredients = ingredientNames.orEmpty().filter { fold(it).startsWith(prefix) && fold(it) != prefix }
                 (ingredients.take(2) + found.map { it.title })
@@ -274,19 +297,6 @@ class SearchFragment : CatalogFragment() {
                         })
                     }
             }
-            results.removeAllViews()
-            val active = state.filters
-            if (active != Filters()) {
-                val caption = listOfNotNull(categories.find { it.id == active.category }?.name, active.difficulty,
-                    active.min?.let { "Từ $it phút" }, active.max?.let { "Đến $it phút" }).joinToString("  ·  ")
-                results.add(link(if (caption.isBlank()) "Đang lọc · Xóa bộ lọc" else "$caption · Xóa lọc") {
-                    state.filters = Filters()
-                    request()
-                })
-            }
-            if (current.isEmpty()) empty("Không tìm thấy món phù hợp.", results)
-            else recipes(results, current.toList(), "list", "catalog") { request() }
-            if (found.size == 24) results.add(link("Xem thêm") { request(append = true) })
         }
     }
 }

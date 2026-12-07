@@ -10,4 +10,5 @@
     <string name="loading">Đang tải…</string>
     <string name="brand_tagline">Món ngon từ căn bếp Việt</string>
     <string name="new_post">Tạo bài viết mới</string>
+    <string name="toggle_password_visibility">Hiện hoặc ẩn mật khẩu</string>
 </resources>

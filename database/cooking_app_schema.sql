@@ -45,6 +45,7 @@ CREATE TABLE Recipes (
     description NVARCHAR(MAX) NULL,
     image_url VARCHAR(2048) NULL,
     cook_time_mins INT NOT NULL,
+    calories FLOAT NULL,
     default_servings INT NOT NULL,
     is_featured BIT NOT NULL DEFAULT 0,
     view_count INT NOT NULL DEFAULT 0,
@@ -78,18 +79,6 @@ CREATE TABLE Recipe_Steps (
     timer_seconds INT NULL,
     CONSTRAINT FK_RecipeSteps_Recipe FOREIGN KEY (recipe_id) REFERENCES Recipes(recipe_id) ON DELETE CASCADE,
     CONSTRAINT UQ_Recipe_StepNumber UNIQUE (recipe_id, step_number)
-);
-GO
-
-CREATE TABLE Recipe_Nutrition (
-    recipe_id BIGINT PRIMARY KEY,
-    calories FLOAT NULL,
-    protein_g FLOAT NULL,
-    carbs_g FLOAT NULL,
-    fat_g FLOAT NULL,
-    fiber_g FLOAT NULL,
-    extra_info NVARCHAR(MAX) NULL,
-    CONSTRAINT FK_RecipeNutrition_Recipe FOREIGN KEY (recipe_id) REFERENCES Recipes(recipe_id) ON DELETE CASCADE
 );
 GO
 

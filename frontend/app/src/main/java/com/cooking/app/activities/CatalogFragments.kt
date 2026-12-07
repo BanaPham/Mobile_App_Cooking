@@ -34,7 +34,9 @@ abstract class CatalogFragment : PageFragment() {
     protected val state by viewModels<ScreenState>()
     protected var categories = listOf<Category>()
 
-    protected fun recipes(parent: LinearLayout, data: List<Recipe>, display: String, mode: String, refresh: () -> Unit) {
+    protected fun recipes(parent: LinearLayout, data: List<Recipe>, display: String, mode: String,
+                          onFavoriteChanged: ((Recipe) -> Unit)? = null, refresh: () -> Unit) {
+        val displayed = data.toMutableList()
         val list = RecyclerView(requireContext()).apply {
             isNestedScrollingEnabled = false
             layoutManager = when (display) {
@@ -42,12 +44,23 @@ abstract class CatalogFragment : PageFragment() {
                 "hero", "strip" -> LinearLayoutManager(requireContext(), RecyclerView.HORIZONTAL, false)
                 else -> LinearLayoutManager(requireContext())
             }
-            adapter = RecipeAdapter(data, mode, display,
+            adapter = RecipeAdapter(displayed, mode, display,
                 { go(R.id.recipe, "id" to it.id) },
                 { recipe, button ->
                     work(button, progress = false) {
-                        if (recipe.favorite) api.unfavorite(recipe.id) else api.favorite(recipe.id)
-                        refresh()
+                        val copyId = if (recipe.favorite) {
+                            api.unfavorite(recipe.id)
+                            null
+                        } else api.favorite(recipe.id).id
+                        if (onFavoriteChanged == null) {
+                            refresh()
+                        } else {
+                            val updated = recipe.copy(favorite = copyId != null, copyId = copyId)
+                            val position = displayed.indexOfFirst { it.id == recipe.id }
+                            displayed[position] = updated
+                            adapter?.notifyItemChanged(position)
+                            onFavoriteChanged(updated)
+                        }
                     }
                 },
                 { recipe, button ->
@@ -167,7 +180,7 @@ class DiscoverFragment : CatalogFragment() {
             })
         }
         body.add(group, 2)
-        section("Món ăn nổi bật", featured, "hero")
+        if (featured.isNotEmpty()) section("Món ăn nổi bật", featured, "hero")
         section("Món ăn mới", newest, "strip")
         section("Gợi ý cho bạn", suggested, "strip")
     }
@@ -270,7 +283,10 @@ class SearchFragment : CatalogFragment() {
                 })
             }
             if (current.isEmpty()) empty("Không tìm thấy món phù hợp.", results)
-            else recipes(results, current.toList(), "list", "catalog") { request() }
+            else recipes(results, current, "list", "catalog", onFavoriteChanged = { updated ->
+                val index = current.indexOfFirst { it.id == updated.id }
+                if (index >= 0) current[index] = updated
+            }) { request() }
             if (found.size == 24) results.add(link("Xem thêm") { request(append = true) })
 
             if (query.isNotBlank() && !append) {

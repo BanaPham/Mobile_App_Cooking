@@ -104,7 +104,7 @@ public class RecipeService {
     public Map<String, Object> readable(long user, long recipe) {
         return db.one("""
             SELECT recipe_id AS id, author_id AS authorId, parent_recipe_id AS parentId,
-                default_servings AS servings, title, image_url AS imageUrl
+                default_servings AS servings, title, image_url AS imageUrl, calories
             FROM Recipes r WHERE recipe_id=? AND (author_id=? OR (
             visibility='PUBLIC' AND status='PUBLISHED' AND parent_recipe_id IS NULL))
             """, recipe, user);
@@ -126,10 +126,8 @@ public class RecipeService {
             SELECT step_number AS number, step_title AS title, instruction, image_url AS imageUrl, tip_text AS tip,
                 timer_seconds AS timerSeconds FROM Recipe_Steps WHERE recipe_id=? ORDER BY step_number
             """, recipe));
-        detail.put("nutrition", db.rows("""
-            SELECT calories, protein_g AS protein, carbs_g AS carbs, fat_g AS fat, fiber_g AS fiber
-            FROM Recipe_Nutrition WHERE recipe_id=?
-            """, recipe).stream().findFirst().orElse(null));
+        Object calories = access.get("calories");
+        detail.put("nutrition", calories == null ? null : Map.of("calories", calories));
         long original = access.get("parentId") == null ? recipe : ((Number) access.get("parentId")).longValue();
         detail.put("myReview", db.rows("""
             SELECT rating FROM Recipe_Reviews WHERE recipe_id=? AND user_id=?
@@ -165,10 +163,11 @@ public class RecipeService {
 
     private long copyRecipe(long user, long original) {
         long copy = db.id("""
-            INSERT INTO Recipes(author_id,title,description,image_url,cook_time_mins,default_servings,
+            INSERT INTO Recipes(author_id,title,description,image_url,cook_time_mins,default_servings,calories,
                 parent_recipe_id,visibility,status,difficulty)
             OUTPUT inserted.recipe_id
-            SELECT ?,title,description,image_url,cook_time_mins,default_servings,recipe_id,'PRIVATE','PUBLISHED',difficulty
+            SELECT ?,title,description,image_url,cook_time_mins,default_servings,calories,
+                recipe_id,'PRIVATE','PUBLISHED',difficulty
             FROM Recipes WHERE recipe_id=?
             """, user, original);
         db.update("""
@@ -182,10 +181,6 @@ public class RecipeService {
         db.update("""
             INSERT INTO Recipe_Steps(recipe_id,step_number,step_title,instruction,image_url,tip_text,timer_seconds)
             SELECT ?,step_number,step_title,instruction,image_url,tip_text,timer_seconds FROM Recipe_Steps WHERE recipe_id=?
-            """, copy, original);
-        db.update("""
-            INSERT INTO Recipe_Nutrition(recipe_id,calories,protein_g,carbs_g,fat_g,fiber_g,extra_info)
-            SELECT ?,calories,protein_g,carbs_g,fat_g,fiber_g,extra_info FROM Recipe_Nutrition WHERE recipe_id=?
             """, copy, original);
         return copy;
     }

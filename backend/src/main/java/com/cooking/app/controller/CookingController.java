@@ -15,14 +15,16 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api")
 public class CookingController {
     private final RecipeService recipes;
+    private final RecipeChatAi recipeChat;
     private final ShoppingService shopping;
     private final CommunityService community;
     private final AuthService auth;
     private final CookingRepository db;
 
-    public CookingController(RecipeService recipes, ShoppingService shopping, CommunityService community,
+    public CookingController(RecipeService recipes, RecipeChatAi recipeChat, ShoppingService shopping, CommunityService community,
                              AuthService auth, CookingRepository db) {
         this.recipes = recipes;
+        this.recipeChat = recipeChat;
         this.shopping = shopping;
         this.community = community;
         this.auth = auth;
@@ -68,6 +70,11 @@ public class CookingController {
     @GetMapping("/recipes/{id}")
     Map<String, Object> recipe(@AuthenticationPrincipal Jwt jwt, @PathVariable long id) {
         return recipes.detail(user(jwt), id);
+    }
+
+    @PostMapping("/recipes/suggestions")
+    RecipeSuggestions suggestions(@RequestBody RecipeQuestion body) {
+        return recipeChat.answer(body);
     }
 
     @PutMapping("/recipes/{id}/favorite")
@@ -123,8 +130,9 @@ public class CookingController {
 
     @GetMapping("/posts")
     List<Map<String, Object>> posts(@AuthenticationPrincipal Jwt jwt, @RequestParam(required = false) String type,
-            @RequestParam(required = false) String q, @RequestParam(defaultValue = "0") int page) {
-        return community.posts(user(jwt), type, q, page);
+            @RequestParam(required = false) String q, @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "false") boolean mine) {
+        return community.posts(user(jwt), type, q, page, mine);
     }
 
     @PostMapping("/posts")

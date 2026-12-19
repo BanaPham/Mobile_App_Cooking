@@ -5,6 +5,8 @@ import androidx.lifecycle.ViewModel
 import com.cooking.app.models.Filters
 
 class ScreenState(private val saved: SavedStateHandle) : ViewModel() {
+    var chatReturnPosition: Int? = null
+
     var query: String
         get() = saved["query"] ?: ""
         set(value) { saved["query"] = value }
@@ -16,6 +18,10 @@ class ScreenState(private val saved: SavedStateHandle) : ViewModel() {
             saved["min"] = value.min
             saved["max"] = value.max
         }
+    fun initializeScope(scope: String?) {
+        if (!saved.contains("scope") && scope != null) this.scope = scope
+    }
+
     var scope: String
         get() = saved["scope"] ?: "favorites"
         set(value) { saved["scope"] = value }

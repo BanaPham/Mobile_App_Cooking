@@ -18,6 +18,8 @@ import androidx.navigation.NavOptions
 import androidx.navigation.fragment.findNavController
 import com.cooking.app.R
 import com.cooking.app.models.*
+import com.cooking.app.repositories.FridgeStore
+import java.text.Normalizer
 import com.cooking.app.utils.CookingAlarm
 import com.cooking.app.viewmodels.ScreenState
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -55,7 +57,7 @@ class RecipeFragment : PageFragment() {
         if (state.servings == 0) state.servings = recipe.servings.coerceIn(1, 99)
         val quantity = row()
         quantity.weighted(text("Nguyên liệu", 20, true, R.color.forest))
-        val ingredientList = column()
+        val ingredientList = surface()
         val servingText = text("", 14, true)
         val checkedIngredients = state.checkedIngredientIds.toMutableSet()
         fun recalc() {
@@ -110,7 +112,7 @@ class RecipeFragment : PageFragment() {
                 render(api.recipe(recipe.id))
             }
         })
-        body.add(controls, 10)
+        footer(controls)
     }
 }
 
@@ -157,8 +159,10 @@ class CookFragment : PageFragment() {
         text("Bước ${state.step + 1} / ${recipe.steps.size}", 14, true, R.color.orange).also { body.add(it, 4) }
         body.add(progress, 8)
         image(body, step.imageUrl ?: recipe.imageUrl, 210, step.title ?: recipe.title)
-        title(step.title ?: "Bước ${step.number}")
-        paragraph(step.instruction)
+        val instruction = surface()
+        title(step.title ?: "Bước ${step.number}", instruction)
+        paragraph(step.instruction, instruction)
+        body.add(instruction, 12)
         if (!editing) {
             val recipeServings = recipe.servings.coerceAtLeast(1)
             val servings = arguments?.getInt("servings", recipeServings) ?: recipeServings
@@ -185,12 +189,13 @@ class CookFragment : PageFragment() {
                 editing -> findNavController().navigateUp()
                 else -> work(button) {
                     api.complete(recipe.id)
-                    findNavController().navigate(R.id.complete, androidx.core.os.bundleOf("title" to recipe.title),
+                    findNavController().navigate(R.id.complete, androidx.core.os.bundleOf("title" to recipe.title,
+                        "ingredients" to recipe.ingredients.map { it.name }.toTypedArray()),
                         NavOptions.Builder().setPopUpTo(R.id.cook, true).build())
                 }
             }
         }, 4)
-        body.add(buttons, 12)
+        footer(buttons)
     }
 
     private fun showIngredients(ingredients: List<Ingredient>, servings: Int, originalServings: Int) {
@@ -262,9 +267,43 @@ class CompleteFragment : PageFragment() {
         header("Hoàn thành món")
         title("Chúc mừng bạn!", size = 32)
         paragraph("Bạn đã hoàn thành ${arguments?.getString("title").orEmpty()} và lưu món vào lịch sử nấu.")
+        val fridgePanel = column()
+        body.add(fridgePanel, 8)
+        val ingredients = arguments?.getStringArray("ingredients").orEmpty()
+        if (ingredients.isNotEmpty()) work(progress = false, error = { info(it) }) {
+            val store = FridgeStore(requireContext(), repo.fridgeUserId())
+            val names = ingredients.map(::ingredientKey)
+            val candidates = store.load().filter { item ->
+                val key = ingredientKey(item.name)
+                key.isNotBlank() && names.any { it == key || it.startsWith("$key ") }
+            }
+            if (candidates.isNotEmpty()) {
+                val card = surface()
+                title("Đã dùng hết nguyên liệu nào?", card, 18)
+                val checks = candidates.associateWith { item ->
+                    CheckBox(requireContext()).apply { text = item.name; minHeight = dp(48) }.also { card.add(it) }
+                }
+                val remove = action("Bỏ nguyên liệu đã chọn khỏi tủ") {
+                    val selected = checks.filterValues { it.isChecked }.keys.map { it.id }.toSet()
+                    store.save(store.load().filterNot { it.id in selected })
+                    fridgePanel.removeAllViews()
+                    success("Đã cập nhật tủ lạnh")
+                }.apply { isEnabled = false }
+                checks.values.forEach { check ->
+                    check.setOnCheckedChangeListener { _, _ -> remove.isEnabled = checks.values.any { it.isChecked } }
+                }
+                card.add(remove, 5)
+                card.add(link("Bỏ qua") { fridgePanel.removeAllViews() })
+                fridgePanel.add(card)
+            }
+        }
         body.add(action("Về trang khám phá") { app.showTab(R.id.discover) }, 16)
         body.add(link("Xem mục yêu thích và đã thực hiện") { app.showTab(R.id.favorites) }, 6)
     }
+
+    private fun ingredientKey(value: String): String =
+        Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
+            .replace(Regex("\\p{M}+"), "").replace('đ', 'd').trim()
 }
 
 class EditRecipeFragment : PageFragment() {

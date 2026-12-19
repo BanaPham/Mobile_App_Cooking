@@ -15,6 +15,29 @@ data class Profile(val id: Long, val fullName: String, val email: String, val ph
 
 data class Category(val id: Int, val name: String, val slug: String)
 data class IngredientOption(val id: Int, val name: String, val unit: String)
+data class RecipeQuestion(
+    val message: String, val context: RecipeChatContext?, val history: List<RecipeChatTurn>,
+    val filters: RecipeSearchFilters? = null
+)
+data class RecipeSearchFilters(
+    val available: List<String>, val excluded: List<String>, val maxMinutes: Int?, val fromFridge: Boolean = false,
+    val expiring: List<String> = emptyList()
+)
+data class RecipeChatTurn(val message: String, val reply: String, val recipes: List<RecipeReference>, val recipeId: Long?)
+data class RecipeReference(val id: Long, val title: String)
+data class RecipeChatContext(
+    val ingredients: List<String>, val excluded: List<String>, val maxMinutes: Int?, val category: String?,
+    val quick: Boolean, val easy: Boolean, val seen: List<Long>, val preferred: String?,
+    val shown: List<Long>?, val selectedRecipe: Long?
+)
+data class RecipeSuggestion(
+    val id: Long, val title: String, val cookMinutes: Int, val available: List<String>, val missing: List<String>,
+    val imageUrl: String? = null
+)
+data class RecipeSuggestions(
+    val recipes: List<RecipeSuggestion>, val context: RecipeChatContext, val reply: String, val recipeId: Long?,
+    val filters: RecipeSearchFilters? = null
+)
 data class Filters(val category: Int? = null, val difficulty: String? = null, val min: Int? = null, val max: Int? = null)
 data class Recipe(
     val id: Long, val title: String, val imageUrl: String?, val cookMinutes: Int, val difficulty: String,

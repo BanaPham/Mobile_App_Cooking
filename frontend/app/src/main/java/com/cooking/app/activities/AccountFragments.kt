@@ -18,20 +18,22 @@ import com.cooking.app.utils.photoPart
 
 abstract class AccountFragment : PageFragment() {
     protected fun brand(hero: Boolean = false) {
+        val identity = surface(R.color.moss).apply { gravity = Gravity.CENTER_HORIZONTAL }
         val logo = ImageView(requireContext()).apply {
             setImageResource(R.drawable.ic_pot)
             contentDescription = getString(R.string.app_name)
         }
-        body.addView(logo, LinearLayout.LayoutParams(dp(55), dp(55)).apply {
+        identity.addView(logo, LinearLayout.LayoutParams(dp(55), dp(55)).apply {
             gravity = Gravity.CENTER_HORIZONTAL
             topMargin = dp(12)
         })
-        title(getString(R.string.app_name), size = 34).gravity = Gravity.CENTER
+        title(getString(R.string.app_name), identity, size = 36).gravity = Gravity.CENTER
         text(getString(R.string.brand_tagline), 14, false, R.color.orange).also {
             it.gravity = Gravity.CENTER
-            body.add(it, 4)
+            identity.add(it, 4)
         }
-        if (hero) image(body, "asset:pho_bo", 176, "Phở bò Việt Nam")
+        if (hero) image(identity, "asset:pho_bo", 152, "Phở bò Việt Nam")
+        body.add(identity, 4)
     }
 }
 
@@ -43,7 +45,6 @@ class LoginFragment : AccountFragment() {
         val handle = findNavController().currentBackStackEntry?.savedStateHandle
         if (handle?.remove<Boolean>("resetDone") == true) success("Đã đặt lại mật khẩu")
         title("Đăng nhập", size = 26)
-        empty("Chào mừng bạn trở lại với Bếp Nhà.")
         val identifier = field(body, "Email hoặc số điện thoại", limit = 254)
         val password = field(body, "Mật khẩu", type = PASSWORD)
         val error = lineError()
@@ -129,10 +130,7 @@ class ProfileFragment : PageFragment() {
         loadOrRetry {
             body.removeAllViews()
             title("Cá nhân", size = 27)
-            val identity = column().apply {
-                setPadding(dp(14), dp(14), dp(14), dp(14))
-                background = box(R.color.paper, 18)
-            }
+            val identity = surface()
             val avatar = ImageView(requireContext()).apply {
                 background = box(R.color.moss, 42)
                 clipToOutline = true
@@ -148,8 +146,22 @@ class ProfileFragment : PageFragment() {
             identity.add(name, 8)
             empty(profile.email, identity)
             val stats = row()
-            listOf("${profile.favorites}\nYêu thích", "${profile.cooked}\nĐã nấu", "${profile.posts}\nBài viết").forEach { count ->
-                stats.weighted(text(count, 15, true).apply { gravity = Gravity.CENTER }, 3)
+            val shortcuts = listOf<Pair<String, () -> Unit>>(
+                "${profile.favorites}\nYêu thích" to { go(R.id.favorites, "initialScope" to "favorites") },
+                "${profile.cooked}\nĐã nấu" to { go(R.id.favorites, "initialScope" to "cooked") },
+                "${profile.posts}\nBài viết" to { go(R.id.community, "mine" to true) }
+            )
+            shortcuts.forEach { (count, open) ->
+                stats.weighted(text(count, 15, true, R.color.forest).apply {
+                    gravity = Gravity.CENTER
+                    background = box(R.color.moss, 12)
+                    setPadding(dp(2), dp(9), dp(2), dp(9))
+                    val selectable = android.util.TypedValue()
+                    requireContext().theme.resolveAttribute(android.R.attr.selectableItemBackground, selectable, true)
+                    foreground = androidx.core.content.ContextCompat.getDrawable(requireContext(), selectable.resourceId)
+                    isFocusable = true
+                    setOnClickListener { open() }
+                }, 4)
             }
             identity.add(stats, 18)
             body.add(identity, 10)

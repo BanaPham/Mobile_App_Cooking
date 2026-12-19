@@ -28,3 +28,7 @@ server:
 app:
   jwt-secret: ${JWT_SECRET}
   mail-from: ${SMTP_FROM:}
+  recipe-chat:
+    model: ${OLLAMA_RECIPE_MODEL:qwen3:4b-instruct-2507-q4_K_M}
+    gemini-key: ${GEMINI_API_KEY:}
+    gemini-model: ${GEMINI_RECIPE_MODEL:gemini-3.5-flash-lite}

@@ -1,6 +1,10 @@
 package com.cooking.app
 
 import android.os.Bundle
+import android.content.Intent
+import androidx.lifecycle.lifecycleScope
+import com.cooking.app.utils.FridgeReminder
+import kotlinx.coroutines.launch
 import android.view.View
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.os.bundleOf
@@ -47,17 +51,45 @@ class MainActivity : AppCompatActivity(R.layout.activity_main) {
         if (repository.token.isNullOrBlank() && nav.currentDestination?.id !in setOf(R.id.login, R.id.register, R.id.reset)) {
             logOut()
         } else if (repository.token != null && nav.currentDestination?.id == R.id.login) enter()
+        else syncFridgeReminder()
+        openFridgeFrom(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openFridgeFrom(intent)
+    }
+
+    private fun openFridgeFrom(intent: Intent?) {
+        if (intent?.action != OPEN_FRIDGE || repository.token.isNullOrBlank()) return
+        intent.action = null
+        showTab(R.id.discover)
+        nav.currentBackStackEntry?.savedStateHandle?.set(OPEN_FRIDGE, true)
+    }
+
+    private fun syncFridgeReminder() {
+        val token = repository.token ?: return
+        lifecycleScope.launch {
+            val userId = runCatching { repository.fridgeUserId() }.getOrNull() ?: return@launch
+            if (repository.token == token) FridgeReminder(this@MainActivity).activate(userId)
+        }
     }
 
     fun enter() {
         nav.navigate(R.id.discover, null, NavOptions.Builder().setPopUpTo(R.id.main_nav, true).build())
+        syncFridgeReminder()
     }
 
     fun logOut() {
+        FridgeReminder(this).clear()
         repository.token = null
         if (nav.currentDestination?.id != R.id.login) {
             nav.navigate(R.id.login, null, NavOptions.Builder().setPopUpTo(R.id.main_nav, true).build())
         }
+    }
+
+    companion object {
+        const val OPEN_FRIDGE = "com.cooking.app.OPEN_FRIDGE"
     }
 
     fun showTab(id: Int, selectedGroup: Long? = null) {

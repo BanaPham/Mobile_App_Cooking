@@ -8,3 +8,5 @@ local.properties
 frontend/.idea/
 backend/uploads/
 .kotlin/
+/.ollama-local/
+/frontend/.bep-nha-run/

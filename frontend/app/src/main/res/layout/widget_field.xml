@@ -1,6 +1,10 @@
 <com.google.android.material.textfield.TextInputLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-    android:layout_width="match_parent" android:layout_height="wrap_content">
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    app:boxBackgroundColor="@color/paper" app:boxCornerRadiusTopStart="14dp"
+    app:boxCornerRadiusTopEnd="14dp" app:boxCornerRadiusBottomStart="14dp"
+    app:boxCornerRadiusBottomEnd="14dp">
     <com.google.android.material.textfield.TextInputEditText
         android:layout_width="match_parent" android:layout_height="wrap_content"/>
 </com.google.android.material.textfield.TextInputLayout>

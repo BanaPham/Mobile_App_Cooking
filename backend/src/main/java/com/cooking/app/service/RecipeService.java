@@ -41,6 +41,230 @@ public class RecipeService {
         return db.rows("SELECT ingredient_id AS id, name, default_unit AS unit FROM Ingredients ORDER BY name");
     }
 
+    public RecipeSuggestions suggestions(RecipeQuestion question) {
+        return suggestions(question, List.of(), List.of(), null);
+    }
+
+    RecipeSuggestions suggestions(RecipeQuestion question, List<String> additions, List<String> removals, Integer maxMinutes) {
+        Map<String, String> catalog = new LinkedHashMap<>();
+        Map<Integer, String> namesById = new LinkedHashMap<>();
+        for (Map<String, Object> ingredient : ingredients()) {
+            String name = (String) ingredient.get("name");
+            String folded = RecipeChat.ingredientWords(name);
+            if (folded.isEmpty()) continue;
+            catalog.putIfAbsent(folded, name);
+            namesById.put(((Number) ingredient.get("id")).intValue(), folded);
+        }
+        RecipeChat.addCommonIngredients(catalog);
+        String normalized = RecipeChat.words(question.message());
+        var editedFilters = question.filters();
+        boolean filterWithShortage = RecipeChat.specifiesTimeFilter(normalized) && RecipeChatAdvice.isMissingFollowUp(normalized);
+        if (editedFilters == null && !filterWithShortage && additions.isEmpty() && removals.isEmpty() && maxMinutes == null) {
+            var advice = RecipeChatAdvice.answer(db, question.message(), question.context(), catalog);
+            if (advice != null) return advice;
+        }
+
+        var turn = editedFilters == null
+            ? RecipeChat.applySearchUpdate(RecipeChat.parse(question.message(), question.context(), catalog),
+                catalog, additions, removals, maxMinutes)
+            : editedSearch(question, catalog, normalized);
+        RecipeChatContext context = turn.context();
+        List<String> recognized = context.ingredients() == null ? List.of()
+            : context.ingredients().stream().map(catalog::get).filter(java.util.Objects::nonNull).toList();
+        if (turn.reply() != null)
+            return new RecipeSuggestions(recognized, context.maxMinutes(), List.of(), context, turn.reply(), null,
+                editedFilters == null ? displayFilters(context, catalog) : editedFilters);
+
+        Map<Integer, Integer> matches = new LinkedHashMap<>();
+        for (int i = 0; i < context.ingredients().size(); i++) {
+            int group = i + 1;
+            String phrase = context.ingredients().get(i);
+            namesById.forEach((id, name) -> {
+                if (RecipeChat.matches(phrase, name)) matches.putIfAbsent(id, group);
+            });
+        }
+        List<Integer> excluded = namesById.entrySet().stream()
+            .filter(entry -> context.excluded().stream().anyMatch(phrase -> RecipeChat.matches(phrase, entry.getValue())))
+            .map(Map.Entry::getKey).toList();
+        List<Integer> preferred = context.preferred() == null ? List.of() : namesById.entrySet().stream()
+            .filter(entry -> RecipeChat.matches(context.preferred(), entry.getValue())).map(Map.Entry::getKey).toList();
+
+        var expiring = editedFilters == null ? List.<String>of()
+            : filterNames(editedFilters.expiring(), catalog).values().stream().distinct()
+                .filter(context.ingredients()::contains).toList();
+        var priorityIds = namesById.entrySet().stream()
+            .filter(entry -> expiring.stream().anyMatch(phrase -> RecipeChat.matches(phrase, entry.getValue())))
+            .map(Map.Entry::getKey).toList();
+        boolean urgent = editedFilters != null && editedFilters.expiring() != null && !editedFilters.expiring().isEmpty();
+        if (urgent && priorityIds.isEmpty()) {
+            return new RecipeSuggestions(recognized, context.maxMinutes(), List.of(), context,
+                "Kho Bếp Nhà chưa tìm được nguyên liệu sắp hết hạn để gợi ý.", null, displayFilters(context, catalog));
+        }
+
+        String supplied = matches.entrySet().stream()
+            .map(entry -> "{\"id\":" + entry.getKey() + ",\"group\":" + entry.getValue() + "}")
+            .collect(java.util.stream.Collectors.joining(",", "[", "]"));
+        List<Object> args = new ArrayList<>(List.of(supplied, excluded.toString(), context.seen().toString(), priorityIds.toString()));
+        StringBuilder filters = new StringBuilder();
+        if (context.preferred() != null) {
+            filters.append("""
+                 AND EXISTS (SELECT 1 FROM Recipe_Ingredients wanted
+                     JOIN OPENJSON(?) WITH (ingredient_id int '$') liked ON liked.ingredient_id=wanted.ingredient_id
+                     WHERE wanted.recipe_id=r.recipe_id)
+                """);
+            args.add(preferred.toString());
+        }
+        if (context.maxMinutes() != null) {
+            filters.append(" AND r.cook_time_mins <= ?");
+            args.add(context.maxMinutes());
+        }
+        if (context.category() != null) {
+            filters.append("""
+                 AND EXISTS (SELECT 1 FROM Recipe_Categories rc JOIN Categories c ON c.category_id=rc.category_id
+                              WHERE rc.recipe_id=r.recipe_id AND c.slug=?)
+                """);
+            args.add(context.category());
+        }
+        if (context.easy()) {
+            filters.append(" AND r.difficulty = ?");
+            args.add("Dễ");
+        }
+        String sql = """
+            WITH supplied AS (
+                SELECT ingredient_id, ingredient_group FROM OPENJSON(?)
+                WITH (ingredient_id int '$.id', ingredient_group int '$.group')
+            ), excluded AS (
+                SELECT ingredient_id FROM OPENJSON(?) WITH (ingredient_id int '$')
+            ), seen AS (
+                SELECT recipe_id FROM OPENJSON(?) WITH (recipe_id bigint '$')
+            ), priority AS (
+                SELECT ingredient_id FROM OPENJSON(?) WITH (ingredient_id int '$')
+            ), ranked AS (
+                SELECT TOP (3) r.recipe_id AS id, r.title, r.cook_time_mins AS cookMinutes,
+                    COUNT(DISTINCT s.ingredient_group) AS matched,
+                    COUNT(DISTINCT p.ingredient_id) AS urgentMatches,
+                    COUNT(DISTINCT CASE WHEN s.ingredient_id IS NULL THEN ri.ingredient_id END) AS missing
+                FROM Recipes r JOIN Recipe_Ingredients ri ON ri.recipe_id=r.recipe_id
+                LEFT JOIN supplied s ON s.ingredient_id=ri.ingredient_id
+                LEFT JOIN priority p ON p.ingredient_id=ri.ingredient_id
+                WHERE %s %s
+                  AND NOT EXISTS (SELECT 1 FROM seen WHERE recipe_id=r.recipe_id)
+                  AND NOT EXISTS (SELECT 1 FROM Recipe_Ingredients blocked
+                     JOIN excluded e ON e.ingredient_id=blocked.ingredient_id WHERE blocked.recipe_id=r.recipe_id)
+                GROUP BY r.recipe_id, r.title, r.cook_time_mins
+                %s
+                ORDER BY urgentMatches DESC, %s matched DESC, %s, r.recipe_id DESC
+            )
+            SELECT r.id, r.title, r.cookMinutes, source.image_url AS imageUrl, i.name, s.ingredient_id AS supplied
+            FROM ranked r JOIN Recipes source ON source.recipe_id=r.id
+            JOIN Recipe_Ingredients ri ON ri.recipe_id=r.id
+            JOIN Ingredients i ON i.ingredient_id=ri.ingredient_id
+            LEFT JOIN supplied s ON s.ingredient_id=i.ingredient_id
+            ORDER BY r.urgentMatches DESC, %s r.matched DESC, %s, r.id DESC, ri.recipe_ingredient_id
+            """.formatted(PUBLIC, filters, urgent ? "HAVING COUNT(p.ingredient_id) > 0"
+                    : recognized.isEmpty() || context.preferred() != null ? "" : "HAVING COUNT(s.ingredient_id) > 0",
+                urgent ? "CASE WHEN COUNT(CASE WHEN s.ingredient_id IS NULL THEN 1 END)=0 THEN 0 ELSE 1 END," : "",
+                context.quick() || matches.isEmpty() ? "cookMinutes, missing" : "missing, cookMinutes",
+                urgent ? "CASE WHEN r.missing=0 THEN 0 ELSE 1 END," : "",
+                context.quick() || matches.isEmpty() ? "r.cookMinutes, r.missing" : "r.missing, r.cookMinutes");
+        Map<Long, RecipeSuggestion> suggestions = new LinkedHashMap<>();
+        for (Map<String, Object> row : db.rows(sql, args.toArray())) {
+            long id = ((Number) row.get("id")).longValue();
+            RecipeSuggestion recipe = suggestions.computeIfAbsent(id, key -> new RecipeSuggestion(key,
+                (String) row.get("title"), ((Number) row.get("cookMinutes")).intValue(), new ArrayList<>(), new ArrayList<>(),
+                (String) row.get("imageUrl")));
+            List<String> list = row.get("supplied") == null ? recipe.missing() : recipe.available();
+            String name = (String) row.get("name");
+            if (!list.contains(name)) list.add(name);
+        }
+
+        var seen = new java.util.LinkedHashSet<>(context.seen());
+        seen.addAll(suggestions.keySet());
+        var next = new RecipeChatContext(context.ingredients(), context.excluded(), context.maxMinutes(), context.category(),
+            context.quick(), context.easy(), seen.stream().skip(Math.max(0, seen.size() - 30)).toList(),
+            context.preferred(), suggestions.keySet().stream().toList(), null);
+        String time = context.maxMinutes() == null ? "" : " trong tối đa " + context.maxMinutes() + " phút";
+        String reply = suggestions.isEmpty()
+            ? "Mình chưa tìm thấy món phù hợp" + time + "." + (context.easy()
+                ? " Bạn có thể hỏi “mọi độ khó” để tìm thêm."
+                : " Bạn có thể đổi nguyên liệu hoặc bắt đầu lại.")
+            : context.preferred() != null
+                ? "Mình tìm được " + suggestions.size() + " món với " + catalog.get(context.preferred()).toLowerCase(java.util.Locale.ROOT) + time + "."
+            : "Mình tìm được " + suggestions.size() + " món" + time
+                + (recognized.isEmpty() ? "." : " phù hợp với " + String.join(", ", recognized) + ".");
+        if (!recognized.isEmpty() && !suggestions.isEmpty()
+                && suggestions.values().stream().allMatch(recipe -> !recipe.missing().isEmpty())) {
+            reply = "Các món dưới đây dùng được một phần nguyên liệu bạn có, nhưng món nào cũng cần thêm nguyên liệu.";
+        }
+        if (urgent) {
+            reply = suggestions.isEmpty() ? "Chưa có món phù hợp dùng đồ sắp hết hạn với điều kiện này."
+                : "Ưu tiên dùng " + expiring.stream().map(catalog::get).collect(java.util.stream.Collectors.joining(", "))
+                    + ". " + reply;
+        }
+        return new RecipeSuggestions(recognized, context.maxMinutes(), List.copyOf(suggestions.values()), next, reply, null,
+            displayFilters(next, catalog));
+    }
+
+    private static RecipeChat.Turn editedSearch(RecipeQuestion question, Map<String, String> catalog, String normalized) {
+        var filters = question.filters();
+        var available = filterNames(filters.available(), catalog);
+        var excluded = filterNames(filters.excluded(), catalog);
+        var prior = filters.fromFridge() ? null : question.context();
+        Integer minutes = filters.fromFridge() ? RecipeChat.timeLimit(normalized) : null;
+        if (minutes == null && filters.maxMinutes() != null) {
+            minutes = Input.between(filters.maxMinutes(), 0, 1440, "Thời gian nấu");
+        }
+        var excludedKeys = excluded.values().stream().distinct().toList();
+        var availableKeys = available.values().stream().distinct().filter(key -> !excludedKeys.contains(key)).toList();
+        String category = prior == null ? null : prior.category();
+        var context = new RecipeChatContext(availableKeys, excludedKeys, minutes, category,
+            prior != null && prior.quick(), prior != null && prior.easy(), List.of(), null, List.of(), null);
+        String reply = null;
+        var unknown = new ArrayList<String>();
+        if (filters.available() != null) filters.available().stream().filter(name -> !available.containsKey(name)).forEach(unknown::add);
+        if (filters.excluded() != null) filters.excluded().stream().filter(name -> !excluded.containsKey(name)).forEach(unknown::add);
+        if (!unknown.isEmpty()) {
+            reply = "Kho Bếp Nhà chưa nhận ra: " + String.join(", ", unknown) + ". Bạn có thể sửa tên hoặc bỏ nguyên liệu này.";
+        } else if (filters.fromFridge() && availableKeys.isEmpty()) {
+            reply = "Tủ lạnh chưa có nguyên liệu phù hợp để tìm món.";
+        }
+        return new RecipeChat.Turn(context, reply);
+    }
+
+    private static Map<String, String> filterNames(List<String> names, Map<String, String> catalog) {
+        Map<String, String> result = new LinkedHashMap<>();
+        if (names == null) return result;
+        if (names.size() > 12) throw ApiException.bad("Mỗi danh sách hỗ trợ tối đa 12 nguyên liệu");
+        for (String name : names) {
+            String key = RecipeChat.catalogName(name, catalog);
+            if (key != null) result.put(name, key);
+        }
+        return result;
+    }
+
+    private static RecipeSearchFilters displayFilters(RecipeChatContext context, Map<String, String> catalog) {
+        List<String> available = context.ingredients() == null ? List.of()
+            : context.ingredients().stream().filter(java.util.Objects::nonNull).map(key -> catalog.getOrDefault(key, key)).toList();
+        List<String> excluded = context.excluded() == null ? List.of()
+            : context.excluded().stream().filter(java.util.Objects::nonNull).map(key -> catalog.getOrDefault(key, key)).toList();
+        return new RecipeSearchFilters(available, excluded, context.maxMinutes(), false);
+    }
+
+    Map<String, Object> chatRecipe(Long id, String title) {
+        if (id == null && (title == null || title.isBlank())) return Map.of();
+        String match = id != null ? "r.recipe_id=?" : "CHARINDEX(?, r.title COLLATE Latin1_General_100_CI_AI)>0";
+        return db.rows("""
+            SELECT TOP (1) r.recipe_id AS id, r.title, r.cook_time_mins AS cookMinutes, r.default_servings AS servings,
+                (SELECT TOP (30) i.name, ri.quantity, ri.unit, LEFT(ri.note, 300) AS note
+                 FROM Recipe_Ingredients ri JOIN Ingredients i ON i.ingredient_id=ri.ingredient_id
+                 WHERE ri.recipe_id=r.recipe_id ORDER BY ri.recipe_ingredient_id FOR JSON PATH) AS ingredients,
+                (SELECT TOP (20) step_number AS number, step_title AS title, LEFT(instruction, 1200) AS instruction,
+                    LEFT(tip_text, 400) AS tip, timer_seconds AS timerSeconds
+                 FROM Recipe_Steps WHERE recipe_id=r.recipe_id ORDER BY step_number FOR JSON PATH) AS steps
+            FROM Recipes r WHERE %s AND %s ORDER BY LEN(r.title), r.recipe_id
+            """.formatted(PUBLIC, match), id != null ? id : title).stream().findFirst().orElseGet(Map::of);
+    }
+
     public List<Map<String, Object>> list(long user, String scope, String query, Integer category, String difficulty,
                                           Integer min, Integer max, String sort, int page) {
         String predicate = switch (scope) {
@@ -59,7 +283,7 @@ public class RecipeService {
             for (String word : keyword.split("\\s+")) {
                 String match = "%" + word.replace("!", "!!").replace("%", "!%").replace("_", "!_")
                     .replace("[", "![") + "%";
-                sql.append("""
+                sql.append('\n').append("""
                     AND (r.title COLLATE Latin1_General_100_CI_AI LIKE ? ESCAPE '!' OR EXISTS (
                         SELECT 1 FROM Recipe_Ingredients ri JOIN Ingredients i ON i.ingredient_id=ri.ingredient_id
                         WHERE ri.recipe_id=r.recipe_id AND i.name COLLATE Latin1_General_100_CI_AI LIKE ? ESCAPE '!'))
@@ -104,7 +328,7 @@ public class RecipeService {
     public Map<String, Object> readable(long user, long recipe) {
         return db.one("""
             SELECT recipe_id AS id, author_id AS authorId, parent_recipe_id AS parentId,
-                default_servings AS servings, title, image_url AS imageUrl
+                default_servings AS servings, title, image_url AS imageUrl, calories
             FROM Recipes r WHERE recipe_id=? AND (author_id=? OR (
             visibility='PUBLIC' AND status='PUBLISHED' AND parent_recipe_id IS NULL))
             """, recipe, user);
@@ -126,10 +350,8 @@ public class RecipeService {
             SELECT step_number AS number, step_title AS title, instruction, image_url AS imageUrl, tip_text AS tip,
                 timer_seconds AS timerSeconds FROM Recipe_Steps WHERE recipe_id=? ORDER BY step_number
             """, recipe));
-        detail.put("nutrition", db.rows("""
-            SELECT calories, protein_g AS protein, carbs_g AS carbs, fat_g AS fat, fiber_g AS fiber
-            FROM Recipe_Nutrition WHERE recipe_id=?
-            """, recipe).stream().findFirst().orElse(null));
+        Object calories = access.get("calories");
+        detail.put("nutrition", calories == null ? null : Map.of("calories", calories));
         long original = access.get("parentId") == null ? recipe : ((Number) access.get("parentId")).longValue();
         detail.put("myReview", db.rows("""
             SELECT rating FROM Recipe_Reviews WHERE recipe_id=? AND user_id=?
@@ -165,10 +387,10 @@ public class RecipeService {
 
     private long copyRecipe(long user, long original) {
         long copy = db.id("""
-            INSERT INTO Recipes(author_id,title,description,image_url,cook_time_mins,default_servings,
+            INSERT INTO Recipes(author_id,title,description,image_url,cook_time_mins,default_servings,calories,
                 parent_recipe_id,visibility,status,difficulty)
             OUTPUT inserted.recipe_id
-            SELECT ?,title,description,image_url,cook_time_mins,default_servings,recipe_id,'PRIVATE','PUBLISHED',difficulty
+            SELECT ?,title,description,image_url,cook_time_mins,default_servings,calories,recipe_id,'PRIVATE','PUBLISHED',difficulty
             FROM Recipes WHERE recipe_id=?
             """, user, original);
         db.update("""
@@ -182,10 +404,6 @@ public class RecipeService {
         db.update("""
             INSERT INTO Recipe_Steps(recipe_id,step_number,step_title,instruction,image_url,tip_text,timer_seconds)
             SELECT ?,step_number,step_title,instruction,image_url,tip_text,timer_seconds FROM Recipe_Steps WHERE recipe_id=?
-            """, copy, original);
-        db.update("""
-            INSERT INTO Recipe_Nutrition(recipe_id,calories,protein_g,carbs_g,fat_g,fiber_g,extra_info)
-            SELECT ?,calories,protein_g,carbs_g,fat_g,fiber_g,extra_info FROM Recipe_Nutrition WHERE recipe_id=?
             """, copy, original);
         return copy;
     }

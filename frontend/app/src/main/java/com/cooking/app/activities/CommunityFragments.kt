@@ -17,10 +17,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 
 abstract class CommunityPage : PageFragment() {
-    protected fun panel() = column().apply {
-        background = box(R.color.paper, 17)
-        setPadding(dp(12), dp(8), dp(12), dp(12))
-    }
+    protected fun panel() = surface()
 
     protected fun author(target: LinearLayout, name: String, url: String?, date: String?) {
         val row = row()
@@ -62,13 +59,22 @@ abstract class CommunityPage : PageFragment() {
 class CommunityFragment : CommunityPage() {
     private var query = ""
     private var type: String? = null
+    private var mine: Boolean? = null
     private var pending: Job? = null
     private lateinit var list: LinearLayout
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         header(getString(R.string.app_name), back = false, brand = true)
-        title("Cộng đồng", size = 28)
+        if (mine == null) mine = arguments?.getBoolean("mine") ?: false
+        val heading = title(if (mine == true) "Bài viết của tôi" else "Cộng đồng", size = 28)
+        val scope = link(if (mine == true) "Xem tất cả bài viết" else "Bài viết của tôi") { view ->
+            mine = mine != true
+            heading.text = if (mine == true) "Bài viết của tôi" else "Cộng đồng"
+            (view as android.widget.TextView).text = if (mine == true) "Xem tất cả bài viết" else "Bài viết của tôi"
+            refresh()
+        }
+        body.add(scope, 6)
         view.findViewById<View>(R.id.create_post_fab).apply {
             visibility = View.VISIBLE
             setOnClickListener { go(R.id.create_post) }
@@ -77,12 +83,25 @@ class CommunityFragment : CommunityPage() {
         val search = field(body, "Tìm bài viết", query, limit = 120)
         val tabs = row()
         val types = listOf(null to "Tất cả", "TIPS" to "Mẹo bếp", "QA" to "Hỏi đáp")
-        types.forEachIndexed { index, (code, label) ->
-            tabs.weighted(link(label) {
-                type = code
-                refresh()
-            }, if (index == 0) 0 else 4)
+        val filters = mutableListOf<com.google.android.material.button.MaterialButton>()
+        fun highlight() {
+            filters.forEachIndexed { index, button ->
+                val selected = types[index].first == type
+                button.isSelected = selected
+                button.backgroundTintList = android.content.res.ColorStateList.valueOf(
+                    color(if (selected) R.color.moss else R.color.paper))
+            }
         }
+        types.forEachIndexed { index, (code, label) ->
+            val filter = link(label) {
+                type = code
+                highlight()
+                refresh()
+            }
+            filters.add(filter)
+            tabs.weighted(filter, if (index == 0) 0 else 4)
+        }
+        highlight()
         body.add(tabs, 7)
         list = column()
         body.add(list)
@@ -98,10 +117,11 @@ class CommunityFragment : CommunityPage() {
             list.add(link("Thử lại") { refresh() }, 8)
         }) {
             if (debounce) delay(300)
-            val result = api.posts(type, query.ifBlank { null }, page)
+            val result = api.posts(type, query.ifBlank { null }, page, mine == true)
             val entries = previous + result
             list.removeAllViews()
-            if (entries.isEmpty()) empty("Chưa có bài viết phù hợp.", list)
+            if (entries.isEmpty()) empty(
+                if (mine == true && type == null && query.isBlank()) "Bạn chưa có bài viết." else "Chưa có bài viết phù hợp.", list)
             entries.forEach { post ->
                 val card = panel()
                 author(card, post.author, post.avatarUrl, post.createdAt)

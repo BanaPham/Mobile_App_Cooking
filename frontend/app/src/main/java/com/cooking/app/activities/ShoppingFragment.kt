@@ -11,6 +11,9 @@ import com.cooking.app.models.Group
 import com.cooking.app.models.ItemInput
 import com.cooking.app.models.Purchased
 import com.cooking.app.models.ShoppingItem
+import com.cooking.app.repositories.FridgeItem
+import com.cooking.app.repositories.FridgeStore
+import java.util.UUID
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 
 class ShoppingFragment : PageFragment() {
@@ -49,10 +52,7 @@ class ShoppingFragment : PageFragment() {
             return
         }
         shown.forEach { group ->
-            val card = column().apply {
-                setPadding(dp(12), dp(10), dp(12), dp(12))
-                background = box(if (selectedGroup == group.id) R.color.moss else R.color.paper, 16)
-            }
+            val card = surface(if (selectedGroup == group.id) R.color.moss else R.color.paper)
             val info = row()
             val image = android.widget.ImageView(requireContext()).apply {
                 background = box(R.color.moss, 8)
@@ -63,6 +63,12 @@ class ShoppingFragment : PageFragment() {
             info.addView(image, LinearLayout.LayoutParams(dp(53), dp(53)))
             info.weighted(column().also { title(group.title, it, 18); paragraph("${group.servings} khẩu phần", it) }, 10)
             card.add(info)
+            val purchased = group.items.count { it.purchased }
+            card.add(text("Đã mua $purchased / ${group.items.size}", 13, true, R.color.leaf), 8)
+            card.add(com.google.android.material.progressindicator.LinearProgressIndicator(requireContext()).apply {
+                max = group.items.size.coerceAtLeast(1)
+                setProgressCompat(purchased, false)
+            }, 5)
             val selected = if (group.title.contains(query, true)) group.items
                 else group.items.filter { it.name.contains(query, true) }
             selected.forEach { item -> showItem(card, group.id, item) }
@@ -81,6 +87,7 @@ class ShoppingFragment : PageFragment() {
             text = "${item.name}\n${num(item.quantity)} ${item.unit}"
             setTextColor(color(R.color.ink))
             isChecked = item.purchased
+            if (item.purchased) paintFlags = paintFlags or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
             minHeight = dp(44)
         }
         check.setOnClickListener {
@@ -91,14 +98,35 @@ class ShoppingFragment : PageFragment() {
             }
         }
         line.weighted(check)
+        if (item.purchased) {
+            line.addView(icon(R.drawable.ic_fridge, "Cho ${item.name} vào tủ lạnh") { button ->
+                work(button, progress = false) {
+                    val fridge = FridgeStore(requireContext(), repo.fridgeUserId())
+                    val items = fridge.load()
+                    val name = item.name.trim()
+                    when {
+                        items.any { it.name.equals(name, ignoreCase = true) } ->
+                            info("$name đã có trong tủ. Mở Tủ lạnh của tôi để sửa hạn dùng.")
+                        items.size >= FridgeStore.CAPACITY ->
+                            info("Tủ lạnh đã đủ ${FridgeStore.CAPACITY} nguyên liệu.")
+                        name.length > 80 ->
+                            info("Hãy rút gọn tên nguyên liệu còn tối đa 80 ký tự.")
+                        else -> {
+                            fridge.save(items + FridgeItem(UUID.randomUUID().toString(), name, null))
+                            success("Đã cho $name vào tủ lạnh")
+                        }
+                    }
+                }
+            })
+        }
         line.addView(icon(R.drawable.ic_edit, "Sửa ${item.name}") { itemDialog(group, item) })
-        line.addView(link("Xóa") { control ->
+        line.addView(icon(R.drawable.ic_delete, "Xóa ${item.name}") { control ->
             MaterialAlertDialogBuilder(requireContext()).setTitle("Xóa ${item.name}?")
                 .setNegativeButton("Hủy", null)
                 .setPositiveButton("Xóa") { _, _ ->
                     work(control, progress = false) { api.deleteItem(item.id); refresh() }
                 }.show()
-        }.apply { minimumWidth = 0 })
+        })
         card.add(line, 3)
     }
 

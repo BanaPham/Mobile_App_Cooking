@@ -30,16 +30,16 @@ public class CommunityService {
         this.media = media;
     }
 
-    public List<Map<String, Object>> posts(long user, String type, String query, int page) {
+    public List<Map<String, Object>> posts(long user, String type, String query, int page, boolean mine) {
         String filter = type == null || type.isBlank() ? "" : type(type);
         String keyword = Input.optional(query, "Từ khóa", 120);
         String match = keyword == null ? "%" : "%" + keyword.replace("!", "!!").replace("%", "!%")
             .replace("_", "!_").replace("[", "![") + "%";
         return db.rows(POST + """
-             WHERE (?='' OR p.post_type=?) AND (p.title COLLATE Latin1_General_100_CI_AI LIKE ? ESCAPE '!'
+             WHERE (?=0 OR p.user_id=?) AND (?='' OR p.post_type=?) AND (p.title COLLATE Latin1_General_100_CI_AI LIKE ? ESCAPE '!'
              OR p.content COLLATE Latin1_General_100_CI_AI LIKE ? ESCAPE '!')
              ORDER BY p.created_at DESC, p.post_id DESC OFFSET ? ROWS FETCH NEXT 24 ROWS ONLY
-            """, user, filter, filter, match, match, Input.between(page, 0, 10000, "Trang") * 24);
+            """, user, mine ? 1 : 0, user, filter, filter, match, match, Input.between(page, 0, 10000, "Trang") * 24);
     }
 
     public Map<String, Object> detail(long user, long post) {

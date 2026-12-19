@@ -20,6 +20,7 @@ interface CookingApi {
         @Query("sort") sort: String, @Query("page") page: Int
     ): List<Recipe>
     @GET("api/recipes/{id}") suspend fun recipe(@Path("id") id: Long): RecipeDetail
+    @POST("api/recipes/suggestions") suspend fun suggestRecipes(@Body question: RecipeQuestion): RecipeSuggestions
     @PUT("api/recipes/{id}/favorite") suspend fun favorite(@Path("id") id: Long): Created
     @DELETE("api/recipes/{id}/favorite") suspend fun unfavorite(@Path("id") id: Long)
     @PUT("api/recipes/{id}") suspend fun editRecipe(@Path("id") id: Long, @Body data: RecipeEdit)
@@ -31,7 +32,7 @@ interface CookingApi {
     @PUT("api/shopping/items/{id}") suspend fun editItem(@Path("id") id: Long, @Body data: ItemInput)
     @PUT("api/shopping/items/{id}/purchased") suspend fun purchased(@Path("id") id: Long, @Body data: Purchased)
     @DELETE("api/shopping/items/{id}") suspend fun deleteItem(@Path("id") id: Long)
-    @GET("api/posts") suspend fun posts(@Query("type") type: String?, @Query("q") query: String?, @Query("page") page: Int): List<Post>
+    @GET("api/posts") suspend fun posts(@Query("type") type: String?, @Query("q") query: String?, @Query("page") page: Int, @Query("mine") mine: Boolean): List<Post>
     @POST("api/posts") suspend fun createPost(@Body data: PostInput): Created
     @GET("api/posts/{id}") suspend fun post(@Path("id") id: Long): Post
     @PUT("api/posts/{id}/like") suspend fun likePost(@Path("id") id: Long, @Body data: Liked)

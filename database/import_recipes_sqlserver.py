@@ -4,7 +4,7 @@ import json
 from collections import Counter
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from fractions import Fraction
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 import pyodbc
 
@@ -134,16 +134,24 @@ def import_recipes(cursor, rows, public):
             stats["Bỏ qua do thiếu bước làm hoặc nguyên liệu hợp lệ"] += 1
             continue
 
-        existing = cursor.execute(
-            "SELECT TOP (1) recipe_id FROM dbo.Recipes WHERE title = ?", title
-        ).fetchone()
-        if existing:
-            stats["Bỏ qua do tên món đã tồn tại"] += 1
-            continue
-
-        image = row["image_reference"].strip()
+        source_image = row["image_reference"].strip()
+        # image_url is VARCHAR, so keep Unicode filenames as UTF-8 URL escapes.
+        image = quote(source_image, safe=":/?#[]@!$&'()*+,;=%")
         if not image.startswith("https://") or len(image) > 2048:
             image = None
+        existing = cursor.execute(
+            "SELECT TOP (1) recipe_id, image_url FROM dbo.Recipes WHERE title = ?", title
+        ).fetchone()
+        if existing:
+            legacy_image = source_image.encode("cp1252", errors="replace").decode("cp1252")
+            if image and legacy_image != source_image and existing[1] == legacy_image:
+                changed = cursor.execute(
+                    "UPDATE dbo.Recipes SET image_url = ? WHERE recipe_id = ? AND image_url = ?",
+                    image, existing[0], legacy_image,
+                ).rowcount
+                stats["Ảnh cũ đã sửa mã hóa"] += max(0, changed)
+            stats["Bỏ qua do tên món đã tồn tại"] += 1
+            continue
 
         author_id = authors[stats["Món đã nhập"] % len(authors)]
         recipe_id = cursor.execute(

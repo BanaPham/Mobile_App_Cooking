@@ -170,7 +170,29 @@ Phản hồi `{"status":"UP"}` xác nhận HTTP server đã lên. Đăng ký tà
 
 Chọn **Quên mật khẩu** trong app, nhập email đã đăng ký, rồi dán mã nhận được từ thư để đổi mật khẩu. Mã hết hạn sau 15 phút và mất hiệu lực khi mật khẩu thay đổi. Email thử nghiệm cần là địa chỉ bạn có quyền truy cập. Backend báo máy chủ chưa cấu hình gửi thư nếu thiếu `SMTP_FROM`.
 
+### Bật AI cục bộ cho Hỏi Bếp Nhà
+
+1. Cài [Ollama](https://ollama.com/download) trên máy chạy backend. Khởi động Ollama ở `127.0.0.1:11434`. Có thể đặt `OLLAMA_NO_CLOUD=1` trước khi chạy `ollama serve` để tắt tính năng đám mây.
+2. Chạy `ollama pull qwen3:4b-instruct-2507-q4_K_M` để tải mô hình mặc định. Nếu dùng mô hình cục bộ khác, đặt `OLLAMA_RECIPE_MODEL` trong môi trường chạy backend.
+3. Mở biểu tượng chat ở màn Khám phá. Thử “Nhà còn trứng với cà chua, nấu gì nhỉ?”, “Món thứ hai nấu sao?” rồi “Thiếu nguyên liệu chính thì thay bằng gì?”.
+
+Ollama chạy mô hình trên máy và không yêu cầu khóa API. Backend chuyển tối đa 8 lượt gần nhất và dữ liệu công thức công khai liên quan đến Ollama cục bộ. Lần trả lời đầu có thể lâu hơn do tải mô hình vào bộ nhớ. Khi Ollama chưa chạy hoặc chưa có mô hình, chatbot dùng bộ gợi ý có sẵn.
+
+Nếu dùng bản Ollama giải nén vào `.ollama-local` trong thư mục dự án trên Windows, mở PowerShell tại thư mục dự án và giữ terminal này chạy khi dùng app.
+
+```powershell
+$env:OLLAMA_HOST = '127.0.0.1:11434'
+$env:OLLAMA_NO_CLOUD = '1'
+$env:OLLAMA_MODELS = Join-Path (Get-Location) '.ollama-local\models'
+$env:OLLAMA_VULKAN = '1'
+.\.ollama-local\ollama.exe serve
+```
+
 ## 4. Chạy app Android trên macOS hoặc Windows
+
+Trên máy Windows phát triển, có thể nhấp đúp `frontend/Chay-Bep-Nha.cmd` trong File Explorer hoặc chạy `.\Chay-Bep-Nha.cmd` từ Terminal Android Studio khi đang ở thư mục `frontend`. File bật backend, Ollama cục bộ nếu có, rồi mở máy ảo, build và cài app. Cần có sẵn SQL Server với dữ liệu Bếp Nhà, JDK, Android SDK và ít nhất một máy ảo. Khi không có cấu hình `DB_URL` riêng, file dùng SQL Server cục bộ và DLL xác thực Windows trong `%TEMP%\bepnha-jdbc-auth`.
+
+Khóa JWT dành cho lần chạy cục bộ và log dịch vụ nằm trong `frontend/.bep-nha-run`. Nếu máy ảo hiện hộp thoại USB debugging, bấm **Allow** để tiếp tục.
 
 ### Cách A. Android Studio
 
@@ -242,3 +264,9 @@ Tám ảnh món ăn trong `frontend/app/src/main/assets/recipes/` được tạo
 Use case: photorealistic https-free image atlas for a Vietnamese cooking Android app, no text and no app window. Generate one wide 4 column by 2 row contact sheet of 8 Vietnamese food photos arranged in eight precisely aligned, equally sized rectangular tiles, edge-to-edge, no borders, no gutters, no overlapping dishes between tiles. Each tile has its own cohesive tabletop background with the subject centered, with enough outer margin for landscape card cropping. Exact ordered grid: top row left to right (1) steaming authentic Vietnamese phở bò with thin beef slices, rice noodles, cilantro and lime in ivory ceramic bowl (2) cơm tấm with grilled pork chop, broken rice, cucumber and pickled carrot (3) gỏi cuốn tôm, translucent Vietnamese fresh shrimp summer rolls with herbs, dipping sauce (4) Vietnamese canh chua cá lóc, sweet sour snakehead fish soup with tomato, pineapple and herbs. Bottom row left to right (5) Vietnamese iced trà tắc, iced black tea with kumquat slices in a clear tumbler (6) Vietnamese đậu hũ kho nấm, golden braised tofu cubes with straw mushrooms and scallions in ceramic plate (7) chè đậu xanh cốt dừa, warm yellow split mung bean dessert soup with a ribbon of white coconut milk (8) thịt kho trứng, Vietnamese caramelized braised pork belly with whole braised eggs in a brown glazed bowl. Editorial real food photography, appetizing, warm natural daylight, tonal variety, cooked food texture, close overhead or 45-degree angle, cream and dark wood surfaces, high culinary accuracy. Each tile is a separate full-sized scene. Exclude any written text, diagrams, captions, marks, branding, collage borders, or human figures.
 
 </details>
+
+### Gemini cho Hỏi Bếp Nhà
+
+Tạo API key trong [Google AI Studio](https://aistudio.google.com/api-keys) từ dự án đủ điều kiện Free Tier. Đặt key vào biến môi trường `GEMINI_API_KEY` của tiến trình backend rồi khởi động lại. Giữ key ở máy chạy backend. Model mặc định là `gemini-3.5-flash-lite`, có thể đổi bằng `GEMINI_RECIPE_MODEL`. Dùng dự án Free Tier nếu muốn tránh chi phí API.
+
+Backend tiếp tục tra công thức trong SQL Server. Khi dùng Gemini, backend gửi nội dung câu hỏi, tối đa 8 lượt chat gần nhất và dữ liệu công thức liên quan khi cần. Nếu chưa có key, Gemini hết hạn mức hoặc lỗi, backend dùng Ollama. Nếu cả hai không khả dụng, chatbot vẫn có thể tra công thức và trả lời các trường hợp cơ bản.

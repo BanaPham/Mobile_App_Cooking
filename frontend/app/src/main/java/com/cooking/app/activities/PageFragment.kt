@@ -18,6 +18,7 @@ import android.widget.Toast
 import androidx.annotation.ColorRes
 import androidx.core.content.ContextCompat
 import androidx.core.os.bundleOf
+import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
@@ -125,13 +126,29 @@ abstract class PageFragment : Fragment(R.layout.screen_page) {
         }
 
     protected fun title(value: String, parent: LinearLayout = body, size: Int = 22) =
-        text(value, size, true, R.color.forest).also { parent.add(it, 12) }
+        text(value, size, true, R.color.forest).apply {
+            if (size >= 24) setTypeface(Typeface.create("serif", Typeface.NORMAL))
+            ViewCompat.setAccessibilityHeading(this, true)
+        }.also { parent.add(it, 16) }
 
     protected fun paragraph(value: String, parent: LinearLayout = body) =
         text(value).also { parent.add(it, 8) }
 
     protected fun empty(value: String, parent: LinearLayout = body) =
         text(value, 15, false, R.color.muted).also { parent.add(it, 16) }
+
+    protected fun surface(fill: Int = R.color.paper) = column().apply {
+        background = box(fill, 20).apply { setStroke(dp(1), color(R.color.line)) }
+        setPadding(dp(16), dp(12), dp(16), dp(14))
+    }
+
+    protected fun footer(content: View) {
+        view?.findViewById<LinearLayout>(R.id.page_footer)?.apply {
+            removeAllViews()
+            add(content)
+            isVisible = true
+        }
+    }
 
     protected fun column() = LinearLayout(requireContext()).apply { orientation = LinearLayout.VERTICAL }
     protected fun row() = LinearLayout(requireContext()).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
@@ -156,7 +173,9 @@ abstract class PageFragment : Fragment(R.layout.screen_page) {
     protected fun link(label: String, onClick: (View) -> Unit): MaterialButton =
         MaterialButton(requireContext(), null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             text = label
-            minHeight = dp(46)
+            minHeight = dp(48)
+            cornerRadius = dp(14)
+            strokeColor = ColorStateList.valueOf(color(R.color.line))
             setOnClickListener(onClick)
         }
 
@@ -194,7 +213,7 @@ abstract class PageFragment : Fragment(R.layout.screen_page) {
         val image = ImageView(requireContext()).apply {
             scaleType = ImageView.ScaleType.CENTER_CROP
             contentDescription = description
-            background = box(R.color.moss, 16)
+            background = box(R.color.moss, 20)
             clipToOutline = true
         }
         parent.addView(image, LinearLayout.LayoutParams(-1, dp(height)).apply { topMargin = dp(8) })

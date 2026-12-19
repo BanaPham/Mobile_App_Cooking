@@ -32,8 +32,8 @@ class RecipeAdapter(private val recipes: List<Recipe>, private val mode: String,
         val root = LayoutInflater.from(parent.context).inflate(resource, parent, false)
         val holder = Holder(root)
         fun dp(n: Int) = (parent.resources.displayMetrics.density * n).roundToInt()
-        val width = when (layout) { "hero" -> dp(278); "strip" -> dp(166); else -> -1 }
-        root.layoutParams = RecyclerView.LayoutParams(width, if (layout == "hero") dp(178) else -2).apply {
+        val width = when (layout) { "hero" -> dp(292); "strip" -> dp(170); else -> -1 }
+        root.layoutParams = RecyclerView.LayoutParams(width, if (layout == "hero") dp(204) else -2).apply {
             marginEnd = if (layout == "list") 0 else dp(8)
             bottomMargin = dp(8)
         }
